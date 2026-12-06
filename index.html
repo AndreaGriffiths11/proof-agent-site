@@ -480,8 +480,18 @@
                 padding: var(--space-xl) var(--space-md);
             }
 
+            .main-content {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
             .primary-content {
                 gap: var(--space-xl);
+                min-width: 0;
+            }
+
+            .content-section {
+                max-width: 100%;
+                min-width: 0;
             }
 
             .sidebar,
@@ -522,6 +532,9 @@
                 <a href="https://github.com/marketplace/actions/proof-agent-verify" target="_blank" rel="noopener noreferrer">
                     GitHub Action <span aria-hidden="true">↗</span>
                 </a>
+                <a href="https://github.com/AndreaGriffiths11/proof-agent/releases/tag/v2.0.0" target="_blank" rel="noopener noreferrer">
+                    v2.0.0 release <span aria-hidden="true">↗</span>
+                </a>
                 <a href="https://x.ai/bot/D6Bv_HwN2ATIghQLFoDaz" target="_blank" rel="noopener noreferrer">
                     Grok Bot <span aria-hidden="true">↗</span>
                 </a>
@@ -534,22 +547,21 @@
                     <section class="content-section">
                         <h2 class="section-title">What It Does</h2>
                         <ul class="feature-list">
-                            <li><div class="feature-marker"></div>Spawns independent verifier agent separate from the worker</li>
-                            <li><div class="feature-marker"></div>Reviews code changes and provides evidence-based static analysis</li>
+                            <li><div class="feature-marker"></div>Runs a verifier separate from the worker through GitHub Copilot SDK v2</li>
+                            <li><div class="feature-marker"></div>Reviews the diff with evidence-based static analysis, without executing code or running tests</li>
                             <li><div class="feature-marker"></div>Catches suspicious patterns, bugs, and security vulnerabilities</li>
                             <li><div class="feature-marker"></div>Flags suspicious claims in documentation and code comments</li>
                             <li><div class="feature-marker"></div>Provides detailed analysis with file and line references</li>
-                            <li><div class="feature-marker"></div><strong>Optimized prompts:</strong> Works effectively with 1B+ parameter models (qwen2.5:0.5b, gemma2:2b)</li>
+                            <li><div class="feature-marker"></div>Uses SDK v2's in-process runtime with no built-in tools</li>
                         </ul>
                     </section>
 
                     <section class="content-section">
                         <h2 class="section-title">Automatic Triggers</h2>
                         <ul class="feature-list">
-                            <li><div class="feature-marker"></div>Subagent changes 3+ files in a single operation</li>
-                            <li><div class="feature-marker"></div>Any file matching patterns: *auth*, *secret*, *permission*, Dockerfile, *.env*</li>
-                            <li><div class="feature-marker"></div>User explicitly requests verification with command or flag</li>
-                            <li><div class="feature-marker"></div>Critical system configuration files modified</li>
+                            <li><div class="feature-marker"></div>3+ significant files changed, excluding <code>never_verify</code> matches from the count</li>
+                            <li><div class="feature-marker"></div>Any file matches <code>always_verify</code>: <code>**/*auth*</code>, <code>**/*secret*</code>, <code>**/*permission*</code>, <code>**/Dockerfile</code>, or <code>**/*.env*</code></li>
+                            <li><div class="feature-marker"></div>Force verification with the <code>force: true</code> action input or <code>bash scripts/verify.sh &lt;base-ref&gt; --force</code></li>
                         </ul>
                     </section>
 
@@ -563,6 +575,24 @@
                             <li><div class="feature-marker"></div><strong>Facts:</strong> Do version numbers, imports, and references look plausible?</li>
                         </ul>
                     </section>
+
+                    <section class="content-section">
+                        <h2 class="section-title">Copilot Fusion (Experimental)</h2>
+                        <ul class="feature-list">
+                            <li><div class="feature-marker"></div>Opt in with <code>fusion-tier: standard</code>, <code>high</code>, or <code>max</code>. An empty value disables Fusion.</li>
+                            <li><div class="feature-marker"></div>Uses the selected Fusion tier instead of the configured model. Unavailable with a custom BYOK provider.</li>
+                        </ul>
+                    </section>
+
+                    <section class="content-section">
+                        <h2 class="section-title">Action Options</h2>
+                        <ul class="feature-list">
+                            <li><div class="feature-marker"></div><code>comment-mode</code>: <code>collapse</code> (default) previews the first 10 lines; <code>summary</code> previews the first 20. Both include expandable analysis. <code>full</code> shows the analysis directly, up to the length limit.</li>
+                            <li><div class="feature-marker"></div><code>max-comment-length</code>: defaults to <code>2000</code> characters of verifier analysis. Set <code>post-comment: false</code> to disable PR comments.</li>
+                            <li><div class="feature-marker"></div><code>block-on-fail</code>: defaults to <code>true</code>, failing the action on a FAIL verdict. Require the check in branch rules to block merging.</li>
+                            <li><div class="feature-marker"></div><code>copilot-token</code>: optional token for Copilot SDK requests; falls back to <code>github-token</code>. Copilot is the default verifier, and the organization must allow Copilot CLI usage from Actions.</li>
+                        </ul>
+                    </section>
                 </div>
 
                 <section class="verdict-section">
@@ -570,17 +600,18 @@
                     <div class="verdict-grid">
                         <div class="verdict-card pass">
                             <h3>✓ PASS</h3>
-                            <p>All checks passed with evidence. Code is ready for deployment.</p>
+                            <p>Static checks passed with evidence. Review the results before deployment.</p>
                         </div>
                         <div class="verdict-card fail">
                             <h3>✗ FAIL</h3>
-                            <p>Issues found with specifics. Blocks merge until developer addresses cited problems.</p>
+                            <p>Issues found with specifics. Fails the action by default so developers can address cited problems.</p>
                         </div>
                         <div class="verdict-card partial">
                             <h3>△ PARTIAL</h3>
-                            <p>Some checks passed, others unverifiable. User decides next action.</p>
+                            <p>Some checks passed, others unverifiable. Does not fail the action; review manually.</p>
                         </div>
                     </div>
+                    <p>Verdict parsing fails closed: a recognized <code>### FAIL</code> heading anywhere in the output takes priority over <code>### PARTIAL</code>, then <code>### PASS</code>. A stray PASS heading cannot mask a FAIL. Four-space or tab-indented headings are excluded; no recognized heading means PARTIAL.</p>
                 </section>
 
                 <section class="process-flow">
@@ -632,7 +663,7 @@
                 <pre><code>name: Proof Agent
 on:
   pull_request:
-    types: [opened, synchronize]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -643,39 +674,66 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-      - uses: AndreaGriffiths11/proof-agent@main
+      - uses: AndreaGriffiths11/proof-agent@v2.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          base-ref: origin/main
 </code></pre>
+                <p class="usage-description">
+                    Keep <code>fetch-depth: 0</code> so the base ref is available. A missing base ref fails with an error instead of reporting "no changes" and silently skipping verification.
+                </p>
                 
                 <h3 class="section-title">Command Line</h3>
-                <pre><code># Verify last commit
-bash scripts/verify.sh | proof-agent-verify-copilot
+                <p class="usage-description">
+                    From a clone of the Proof Agent repository, install the package and authenticate with Copilot CLI:
+                </p>
+                <pre><code>git clone https://github.com/AndreaGriffiths11/proof-agent.git
+cd proof-agent
+python -m pip install -e .
+copilot login
 
-# Verify since main branch
-bash scripts/verify.sh main | proof-agent-verify-copilot
+# Verify changes against main
+bash scripts/verify.sh origin/main | proof-agent-verify-copilot
+
+# Force verification even when thresholds are not met
+bash scripts/verify.sh origin/main --force | proof-agent-verify-copilot
 </code></pre>
                 
                 <h3 class="section-title">Configuration</h3>
+                <p class="usage-description">
+                    <code>proof-agent.yaml</code> is read from the base ref, so a PR cannot loosen its own verification rules. Configuration changes apply after they merge.
+                </p>
                 <pre><code># proof-agent.yaml
 thresholds:
   min_files_changed: 3
   always_verify:
     - "**/*auth*"
+    - "**/*secret*"
+    - "**/*permission*"
     - "**/Dockerfile"
-retry:
-  max_attempts: 3
+    - "**/*.env*"
+  never_verify:
+    - "**/.gitignore"
 </code></pre>
                 
-                <h3 class="section-title">⚠️ Prompt Optimization</h3>
+                <h3 class="section-title">Custom Providers (BYOK)</h3>
+                <p class="usage-description">
+                    SDK named providers route directly to OpenAI-compatible endpoints (OpenAI, Ollama, vLLM), Anthropic, and Azure OpenAI. For example, set job-level environment variables for Anthropic:
+                </p>
+                <pre><code>env:
+  PROOF_AGENT_PROVIDER_TYPE: anthropic
+  PROOF_AGENT_PROVIDER_BASE_URL: https://api.anthropic.com
+  PROOF_AGENT_PROVIDER_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  PROOF_AGENT_MODEL: claude-sonnet-4-20250514
+</code></pre>
+                <p class="usage-description">
+                    Set <code>PROOF_AGENT_<wbr>PROVIDER_TYPE</code> to <code>azure</code> for Azure OpenAI or <code>openai</code> (the default) for OpenAI-compatible endpoints. Use your provider's base URL, model, and API key where required. <code>PROOF_AGENT_<wbr>VERIFIER_MODEL</code> optionally selects a different model for verification.
+                </p>
                 <div class="optimization-note">
-                    <strong>Optimized for small models!</strong><br><br>
-                    <strong>Minimum:</strong> 1B parameters (qwen2.5:0.5b works!)<br>
-                    <strong>Recommended:</strong> 2B+ parameters for reliability<br><br>
-                    Concise prompts enable effective security verification even with smaller, faster models.
+                    <strong>Small models are a BYOK choice.</strong> Keep prompts concise and task-focused. Complex instructions can reduce effectiveness; review the evidence rather than relying on model size.
                 </div>
             </aside>
         </main>
